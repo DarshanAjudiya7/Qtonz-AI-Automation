@@ -1,0 +1,227 @@
+{
+  "name": "AI Android QA Automation Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger-qa-run",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        100,
+        240
+      ],
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/upload-apk",
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        280,
+        240
+      ],
+      "id": "upload-apk",
+      "name": "Upload APK to FastAPI"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/run-test",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "apk_path",
+              "value": "={{ $json.filepath }}"
+            },
+            {
+              "name": "device_id",
+              "value": "emulator-5554"
+            },
+            {
+              "name": "simulated",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        460,
+        240
+      ],
+      "id": "trigger-test-run",
+      "name": "Trigger Test Execution"
+    },
+    {
+      "parameters": {
+        "url": "=http://localhost:8000/api/status/{{ $json.run_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        640,
+        240
+      ],
+      "id": "poll-status",
+      "name": "Poll Status"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equal",
+              "value2": "completed"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        820,
+        240
+      ],
+      "id": "is-completed",
+      "name": "Is Run Completed?"
+    },
+    {
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        820,
+        60
+      ],
+      "id": "wait-node",
+      "name": "Wait 5s"
+    },
+    {
+      "parameters": {
+        "title": "QA Run Succeeded! 🎉",
+        "text": "=The AI QA Test Run has completed.\n\nAPK Name: {{ $json.report.apk_name }}\nDevice: {{ $json.report.device }}\nPass Rate: {{ $json.report.summary.pass_rate }}%\nCrashes: {{ $json.report.summary.crashes }}\nAds Found: {{ $json.report.summary.ads_detected }}\n\nView Full Visual Report here:\nhttp://localhost:8000{{ $json.report.html_report_path }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        180
+      ],
+      "id": "slack-notification-pass",
+      "name": "Notify Success"
+    },
+    {
+      "parameters": {
+        "title": "QA Run Failed or Crashed 🚨",
+        "text": "=Warning: The AI QA Test Run failed.\n\nAPK Name: {{ $json.report.apk_name }}\nDevice: {{ $json.report.device }}\nPass Rate: {{ $json.report.summary.pass_rate }}%\nCrashes: {{ $json.report.summary.crashes }}\n\nPlease check the logs and crash stack traces here:\nhttp://localhost:8000{{ $json.report.html_report_path }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        340
+      ],
+      "id": "slack-notification-fail",
+      "name": "Notify Failure"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Upload APK to FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload APK to FastAPI": {
+      "main": [
+        [
+          {
+            "node": "Trigger Test Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Test Execution": {
+      "main": [
+        [
+          {
+            "node": "Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Status": {
+      "main": [
+        [
+          {
+            "node": "Is Run Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Run Completed?": {
+      "main": [
+        [
+          {
+            "node": "Notify Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 5s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5s": {
+      "main": [
+        [
+          {
+            "node": "Poll Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "fdb8c122-d04b-4c5e-8be6-574321db87fe",
+  "id": "1"
+}
